@@ -44,6 +44,7 @@ header p{margin:0;max-width:52ch}
 .seg small{display:block;font-weight:400;font-size:13px}.seg [aria-pressed=true]{background:var(--sage)}
 .row{display:grid;grid-template-columns:1fr auto;font-size:15px;font-weight:500}.row output{font-weight:400}
 .row input{grid-column:1/-1;width:100%;height:32px;margin:0;accent-color:var(--army);cursor:pointer}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;font-weight:500;cursor:pointer}.chk input{width:20px;height:20px;margin:0;accent-color:var(--army);cursor:pointer}
 #say{min-height:1.5em;font-size:14px;margin:0}.link{border:0;background:none;color:var(--ink);font:500 15px "GH Univers",Arial,sans-serif;text-decoration:underline;min-height:44px;cursor:pointer;justify-self:start;padding:0}
 @media(max-width:860px){.work{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -59,6 +60,7 @@ header p{margin:0;max-width:52ch}
   <div class="seg" role="group" aria-label="Glass style"><button id="mHalf" aria-pressed="true">Half glass<small>Slide 1 cover</small></button><button id="mFull" aria-pressed="false">Full glass<small>Slide 23 cover</small></button></div>
   <label class="row">Zoom<output id="oZoom"></output><input type="range" id="zoom" min="100" max="300" value="100"></label>
   <label class="row" id="rStart">Glass starts at<output id="oStart"></output><input type="range" id="start" min="30" max="70" value="46"></label>
+  <label class="chk" id="rEdge"><input type="checkbox" id="edge"> Rainbow accent on the glass edge</label>
   <label class="row">Flute width<output id="oRib"></output><input type="range" id="rib" min="20" max="70" value="36"></label>
   <label class="row">Shade behind type<output id="oShade"></output><input type="range" id="shade" min="20" max="85" value="50"></label>
   <button class="btn go" id="save">Save cover image</button>
@@ -120,7 +122,20 @@ function render(W,H){
       if(!full){const l=.299*r+.587*G+.114*b;r=clamp(l+(r-l)*1.25,0,255)*mul[0];G=clamp(l+(G-l)*1.25,0,255)*mul[1];b=clamp(l+(b-l)*1.25,0,255)*mul[2]}}
     if(full){const u=x/W,v=y/H,s=clamp(Math.max(.05+.5*(1-u)**1.5,.9*clamp((v-.42)/.5,0,1))*sh,0,.97);r=r*(1-s)+17*s;G=G*(1-s)+18*s;b=b*(1-s)+14*s}
     d[i]=r;d[i+1]=G;d[i+2]=b;d[i+3]=255}
-  g.putImageData(id,0,0);return t;
+  g.putImageData(id,0,0);
+  if(!full&&$('edge').checked)edgeLine(g,x0,W,H);
+  return t;
+}
+// thin Coca-Cola rainbow along the glass edge: red at the top through orange and yellow to teal, with a soft glow into the glass
+function edgeLine(g,x0,W,H){
+  const k=W/1920,gr=g.createLinearGradient(0,0,0,H);
+  [[0,'#F40009'],[.18,'#FF3B12'],[.38,'#FF8A00'],[.58,'#FFC21A'],[.78,'#9ED27A'],[1,'#5CC6C9']].forEach(([o,c])=>gr.addColorStop(o,c));
+  g.save();g.fillStyle=gr;
+  g.globalCompositeOperation='screen';
+  for(let i=1;i<=14;i++){g.globalAlpha=.22*(1-i/15)**2;g.fillRect(x0+(i*1.6-2)*k,0,2*k,H)}
+  g.globalAlpha=.35;g.fillRect(x0-3*k,0,2.5*k,H);
+  g.globalCompositeOperation='source-over';g.globalAlpha=.95;g.fillRect(x0-1.5*k,0,3.5*k,H);
+  g.restore();
 }
 function contrast(c){ // white type against the brighter parts of the title area
   const W=c.width,H=c.height,b=mode==='half'?[.506,.4,.44,.34]:[.045,.68,.72,.16],p=c.getContext('2d').getImageData(b[0]*W|0,b[1]*H|0,b[2]*W|0,b[3]*H|0).data,L=[];
@@ -137,7 +152,7 @@ function draw(){
   $('read').textContent=msg.join(' ');
 }
 const ask=()=>{if(!queued){queued=true;requestAnimationFrame(draw)}};
-function setMode(m){if(m!==mode&&+$('rib').value===RIB[mode])$('rib').value=RIB[m];mode=m;$('mHalf').setAttribute('aria-pressed',m==='half');$('mFull').setAttribute('aria-pressed',m==='full');$('rStart').hidden=m==='full';$('rStart').style.display=m==='full'?'none':'';$('type').className='type '+m;ask()}
+function setMode(m){if(m!==mode&&+$('rib').value===RIB[mode])$('rib').value=RIB[m];mode=m;$('mHalf').setAttribute('aria-pressed',m==='half');$('mFull').setAttribute('aria-pressed',m==='full');$('rStart').hidden=m==='full';$('rEdge').style.display=m==='full'?'none':'';$('rStart').style.display=m==='full'?'none':'';$('type').className='type '+m;ask()}
 function load(f){
   if(!f)return;const u=URL.createObjectURL(f),n=new Image();
   n.onload=()=>{img=n;sample=false;fx=fy=.5;$('zoom').value=100;name=f.name.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N} _-]+/gu,' ').trim()||'cover';$('say').textContent='';$('out').hidden=true;ask()};
@@ -146,8 +161,9 @@ function load(f){
 $('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
 $('mHalf').onclick=()=>setMode('half');$('mFull').onclick=()=>setMode('full');
 for(const k in DEF)$(k).oninput=ask;
+$('edge').onchange=ask;
 $('show').onchange=e=>$('type').hidden=!e.target.checked;
-$('reset').onclick=()=>{for(const k in DEF)$(k).value=DEF[k];$('rib').value=RIB[mode];fx=.5;fy=sample?.35:.5;ask()};
+$('reset').onclick=()=>{for(const k in DEF)$(k).value=DEF[k];$('edge').checked=false;$('rib').value=RIB[mode];fx=.5;fy=sample?.35:.5;ask()};
 const cover=$('cover');let from=null;
 cover.onpointerdown=e=>{from=[e.clientX,e.clientY,fx,fy];cover.setPointerCapture(e.pointerId)};
 cover.onpointermove=e=>{if(!from||!img)return;const q=cropBox(),s=q.cw/cover.clientWidth,dx=q.w-q.cw,dy=q.h-q.ch;
